@@ -785,6 +785,18 @@ class EngineCore:
     def execute_dummy_batch(self):
         self.model_executor.execute_dummy_batch()
 
+    def drain_kv_connector(self) -> None:
+        """Poll workers for completed KV sends and free the held blocks.
+
+        Called before reset_prefix_cache() to ensure that NIXL notifications
+        which arrived after the last engine step are processed, preventing
+        a spurious 'Failed to reset KV cache' error during sleep().
+        """
+        if not self.scheduler.has_pending_connector_sends():
+            return
+        blocks_to_free = self.model_executor.drain_kv_connector()
+        self.scheduler.free_pending_kv_blocks(blocks_to_free)
+
     def add_lora(self, lora_request: LoRARequest) -> bool:
         return self.model_executor.add_lora(lora_request)
 
@@ -1639,6 +1651,10 @@ class EngineCoreProc(EngineCore):
 
         def engine_idle_callback(engine: "EngineCoreProc", future: Future[Any]) -> None:
             if clear_cache:
+                # Drain pending KV connector notifications that arrived
+                # after the last engine step so their blocks are freed before
+                # we reset. No-op if no KV connector is configured.
+                engine.drain_kv_connector()
                 engine._reset_caches()
             future.set_result(None)
 

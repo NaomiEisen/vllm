@@ -249,6 +249,13 @@ class Executor(ABC):
     def execute_dummy_batch(self) -> None:
         self.collective_rpc("execute_dummy_batch")
 
+    def drain_kv_connector(self) -> set[str]:
+        output: list[set[str]] = self.collective_rpc("drain_kv_connector")
+        result: set[str] = set()
+        for s in output:
+            result.update(s)
+        return result
+
     def take_draft_token_ids(self) -> DraftTokenIds | None:
         output: list[DraftTokenIds] = self.collective_rpc("take_draft_token_ids")
         return output[0]

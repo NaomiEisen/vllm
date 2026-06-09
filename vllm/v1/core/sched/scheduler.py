@@ -1940,6 +1940,18 @@ class Scheduler(SchedulerInterface):
         )
         return len(self.requests) > num_in_queues
 
+    def has_pending_connector_sends(self) -> bool:
+        """Returns True if the KV connector has requests whose blocks are
+        being held pending a remote notification (delay_free_blocks=True).
+        These requests remain in self.requests even after leaving running/waiting."""
+        return self.connector is not None and bool(self.requests)
+
+    def free_pending_kv_blocks(self, blocks_to_free: set[str]) -> None:
+        """Free GPU blocks held for requests whose remote KV transfer is complete."""
+        for req_id in blocks_to_free:
+            if req_id in self.requests:
+                self._free_blocks(self.requests[req_id])
+
     def reset_prefix_cache(
         self, reset_running_requests: bool = False, reset_connector: bool = False
     ) -> bool:
