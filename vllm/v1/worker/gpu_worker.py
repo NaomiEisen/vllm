@@ -771,6 +771,18 @@ class Worker(WorkerBase):
     def execute_dummy_batch(self) -> None:
         self.model_runner._dummy_run(1, uniform_decode=True)
 
+    def drain_kv_connector(self) -> set[str]:
+        """Poll the KV connector for completed sends without a model forward pass.
+
+        Returns the set of request IDs whose remote KV blocks have been
+        confirmed received, so the scheduler can free their blocks.
+        """
+        if not has_kv_transfer_group():
+            return set()
+        connector = get_kv_transfer_group()
+        blocks_to_free, _ = connector.get_finished(set())
+        return blocks_to_free
+
     def add_lora(self, lora_request: LoRARequest) -> bool:
         return self.model_runner.add_lora(lora_request)
 
